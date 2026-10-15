@@ -1055,10 +1055,10 @@
 /* Arguments: %1, %2 */
 "stats.duration_clock" = "%1:%2";
 
-"opening.native" = "Letting Kobo handle this book";
+"opening.native" = "Opening with the built-in reader";
 "opening.protected" = "This book is protected";
 "opening.failed" = "Couldn't open this book";
-"opening.failed_detail" = "Kobalt couldn't read this EPUB. You can try opening it in Kobo's built-in reader.";
+"opening.failed_detail" = "Kobalt couldn't read this EPUB. You can try opening it in the device's built-in reader.";
 "opening.storage_failed" = "Kobalt can't use its saved data";
 "opening.storage_failed_detail" = "Kobalt couldn't read its saved data or move it to a backup. The storage may be failing. Repair the file system or reset the device. Kobalt will close now.";
 "opening.try_native" = "Try built-in reader";
