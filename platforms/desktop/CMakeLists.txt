@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(Kobalt LANGUAGES C CXX)
+option(KOBALT_POCKETBOOK "Build the PocketBook host" OFF)
 
 if(NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
     message(FATAL_ERROR "The desktop app supports macOS and Linux.")
@@ -24,14 +25,22 @@ if(BUILD_TESTING)
     # The scenario player sends input through the window system, as real input arrives.
     list(APPEND qt_components Test GuiPrivate)
 endif()
-find_package(Qt6 6.11 REQUIRED COMPONENTS ${qt_components})
+if(KOBALT_POCKETBOOK AND CMAKE_CROSSCOMPILING)
+    include("${CMAKE_CURRENT_LIST_DIR}/../pocketbook/qt.cmake")
+elseif(KOBALT_POCKETBOOK)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS ${qt_components})
+else()
+    find_package(Qt6 6.11 REQUIRED COMPONENTS ${qt_components})
+endif()
 file(REAL_PATH "${Qt6_DIR}/.." qt_config_root)
+if(NOT CMAKE_CROSSCOMPILING)
 foreach(component IN LISTS qt_components)
     file(REAL_PATH "${Qt6${component}_DIR}/.." component_root)
     if(NOT component_root STREQUAL qt_config_root)
         message(FATAL_ERROR "Mixed Qt SDK cache for ${component}. Configure a fresh output or clear cached Qt6 package paths with -UQt6* before selecting the SDK.")
     endif()
 endforeach()
+endif()
 get_filename_component(KOBALT_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 foreach(retired KOBALT_DEPENDENCIES KOBALT_ASSETS)
     unset(${retired} CACHE)
@@ -71,7 +80,11 @@ file(GLOB_RECURSE shared CONFIGURE_DEPENDS
     "${source}/dictionaries/*.cpp" "${source}/engine/*.cpp"
     "${source}/library/*.cpp" "${source}/render/*.cpp"
     "${source}/reading/*.cpp" "${source}/storage/*.cpp" "${source}/sync/*.cpp")
-add_library(kobalt-core OBJECT ${shared} display.cpp ../standalone/native_image.cpp
+set(display_source display.cpp)
+if(KOBALT_POCKETBOOK)
+    set(display_source "${KOBALT_ROOT}/platforms/pocketbook/display.cpp")
+endif()
+add_library(kobalt-core OBJECT ${shared} ${display_source} ../standalone/native_image.cpp
     "${source}/platform/qt/export_file.cpp"
     "${source}/platform/posix/diagnostics.cpp"
     "${source}/assets/assets.cpp" "${source}/assets/bundled_fonts.cpp" "${source}/assets/font_catalog.cpp"
@@ -111,6 +124,12 @@ else()
     # Keep private static dependencies out of the executable dynamic symbol table,
     # so Qt and its plugins resolve their own font and image library symbols.
     target_link_options(kobalt-core INTERFACE "LINKER:--exclude-libs,ALL")
+endif()
+if(KOBALT_POCKETBOOK AND CMAKE_CROSSCOMPILING)
+    target_link_libraries(kobalt-core PUBLIC PocketBook::InkView "${POCKETBOOK_TARGET_LIB_DIR}/libfreetype.so.6"
+        "${KOBALT_FIRMWARE_LIBS}/libstdc++.so.6.0.32")
+elseif(KOBALT_POCKETBOOK)
+    target_compile_definitions(kobalt-core PUBLIC KOBALT_POCKETBOOK_HOST)
 endif()
 file(GLOB_RECURSE app_sources CONFIGURE_DEPENDS "${source}/app/*.cpp" "${source}/ui/*.cpp")
 add_library(kobalt-desktop OBJECT ${app_sources}
@@ -163,7 +182,13 @@ else()
     </dict></array>")
 endif()
 message(STATUS "Desktop app: ${KOBALT_BUNDLE_NAME}, ${KOBALT_BUNDLE_IDENTIFIER}")
-add_executable(Kobalt main.cpp)
+if(KOBALT_POCKETBOOK)
+    target_sources(kobalt-desktop PRIVATE "${KOBALT_ROOT}/platforms/pocketbook/window.cpp"
+        "${KOBALT_ROOT}/platforms/pocketbook/device.cpp")
+    add_executable(Kobalt "${KOBALT_ROOT}/platforms/pocketbook/main.cpp")
+else()
+    add_executable(Kobalt main.cpp)
+endif()
 if(APPLE)
     set_target_properties(Kobalt PROPERTIES MACOSX_BUNDLE ON)
     set(runtime_asset_path "../Resources/assets")
@@ -190,6 +215,10 @@ if(APPLE)
     add_dependencies(Kobalt kobalt-runtime-assets)
 endif()
 
+if(KOBALT_POCKETBOOK)
+    include("${KOBALT_ROOT}/platforms/pocketbook/package.cmake")
+endif()
+
 # Explicit compatibility checks do not run during ordinary desktop builds.
 add_custom_target(kobo-checks
     COMMAND "${CMAKE_COMMAND}" -E env "CMAKE_COMMAND=${CMAKE_COMMAND}" "KOBALT_CHECK_SOURCE_ROOT=${KOBALT_ROOT}"
@@ -203,6 +232,9 @@ add_executable(kobalt-eval-compare EXCLUDE_FROM_ALL "${KOBALT_ROOT}/platforms/ev
 target_link_libraries(kobalt-eval-compare PRIVATE Qt6::Gui)
 
 if(BUILD_TESTING)
+    if(KOBALT_POCKETBOOK)
+        include("${KOBALT_ROOT}/platforms/pocketbook/tests.cmake")
+    endif()
     add_test(NAME build.validationRecord COMMAND "${CMAKE_COMMAND}"
         "-DTEST_TMP_ROOT=${CMAKE_CURRENT_BINARY_DIR}"
         -P "${KOBALT_ROOT}/platforms/test-validation-record.cmake")
@@ -755,6 +787,9 @@ if(BUILD_TESTING)
                 break()
             endif()
         endforeach()
+        if(test MATCHES "^pocketbook\\.")
+            set(test_area pocketbook)
+        endif()
         if(NOT test_area)
             message(FATAL_ERROR "Test ${test} has no area label. Add it to kobalt_test_areas in "
                 "platforms/desktop/CMakeLists.txt and give its test function a one-line comment that says what it checks.")
