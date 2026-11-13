@@ -1,5 +1,6 @@
 #pragma once
 #include "platform/api/dictionary_service.h"
+#include "platform/api/network_access.h"
 #include <QObject>
 #include <QVector>
 #include <QHash>
@@ -32,7 +33,8 @@ class DictionaryManager final : public QObject, public DictionaryService
 public:
     // An injected network manager stays owned by the caller and must outlive this object.
     DictionaryManager(QString directory, std::unique_ptr<DictionaryService> fallback,
-                      QObject *parent = nullptr, QNetworkAccessManager *network = nullptr);
+                      QObject *parent = nullptr, QNetworkAccessManager *network = nullptr,
+                      std::unique_ptr<NetworkAccess> access = {});
     ~DictionaryManager() override;
     static QVector<DownloadDictionary> catalog();
     static QString normalizeLanguage(const QString &language);

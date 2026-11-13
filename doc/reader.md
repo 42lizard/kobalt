@@ -22,3 +22,5 @@ This document describes what Kobalt does on a device today: which builds exist, 
 | [Progress sync](reader/sync.md) | KOSync accounts and sync |
 | [Library](reader/library.md) | The standalone Library |
 | [Android standalone reader](reader/android.md) | Android behavior without Nickel |
+
+PocketBook-specific build, installation and network behavior is documented in [PocketBook](pocketbook.md).

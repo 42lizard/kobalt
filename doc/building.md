@@ -16,6 +16,10 @@ The launcher shows command output and exit status, runs one job at a time per wo
 
 To validate the launcher without opening a window, run `cmake --preset linux`, `cmake --build --preset linux`, then `ctest --preset linux` from `platforms/launcher/`. Substitute `mac` on Mac. These checks cover action selection, command failure, cancellation, temporary-profile cleanup and Kobo container ownership.
 
+## PocketBook
+
+Run `./build-pocketbook.sh --test` from the repository root to build the PB743K3 package and run the native and firmware-emulated checks. The port uses upstream beta.8 with the device's Qt 6.8.2 libraries. The prepared SDK supplies matching host and ARM private headers for the tests; the application does not build Qt. Tests run with the invoking user's UID so read-only storage checks remain meaningful. See [PocketBook](pocketbook.md) for installation, firmware requirements and physical-device validation gaps.
+
 ## Mac
 
 Use an installed native Qt 6.11 or newer Qt 6 SDK with Core, Gui, Widgets, Network, Test, GuiPrivate, Sql and its bundled libpng headers and archive. CMake 3.22 or later, Ninja, the Xcode command-line tools, make, patch and pkg-config must be available. The headless tests also use the system `zip` executable to create an offline EPUB fixture. The desktop project supports macOS and Linux.

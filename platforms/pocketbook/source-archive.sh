@@ -8,11 +8,11 @@ commit=$(git rev-parse HEAD)
 version=$(bash platforms/ci/version.sh)
 mkdir -p build/release build/release-source-cache
 stage=$(mktemp -d "$root/build/release-source.XXXXXX")
-trap 'rm -rf "$stage"' EXIT
+trap 'cmake "-DPATHS=$stage" -P platforms/cleanup.cmake' EXIT
 bundle="$stage/Kobalt-$version-sources"
-mkdir -p "$bundle/application" "$bundle/upstream"
+mkdir -p "$bundle/application/upstream"
 git archive HEAD | tar -xf - -C "$bundle/application"
-jq -s '.[0] + (.[1] | with_entries(select(.key | test("android") | not))) + .[2]' dependencies/manifest.json dependencies/release-sources.json platforms/pocketbook/release-sources.json > "$bundle/upstream/manifest.json"
+jq -s '.[0] + (.[1] | with_entries(select(.key | test("android") | not))) + .[2]' dependencies/manifest.json dependencies/release-sources.json platforms/pocketbook/release-sources.json > "$bundle/application/upstream/manifest.json"
 while IFS=$'\t' read -r name url checksum; do
     archive="$root/build/release-source-cache/$checksum.archive"
     if [[ ! -f $archive ]]; then
@@ -23,8 +23,9 @@ while IFS=$'\t' read -r name url checksum; do
     fi
     actual=$(shasum -a 256 "$archive" | awk '{print $1}')
     [[ $actual == "$checksum" ]] || { echo "Invalid cached archive: $name" >&2; exit 1; }
-    cp "$archive" "$bundle/upstream/$name.archive"
-done < <(jq -r 'to_entries[] | [.key,.value.url,.value.sha256] | @tsv' "$bundle/upstream/manifest.json")
+    cp "$archive" "$bundle/application/upstream/$name.archive"
+done < <(jq -r 'to_entries[] | [.key,.value.url,.value.sha256] | @tsv' "$bundle/application/upstream/manifest.json")
+jq -n --arg commit "$commit" --arg version "$version" '{commit:$commit,version:$version}' > "$bundle/application/source-info.json"
 cp platforms/pocketbook/sdk/Dockerfile "$bundle/SDK.txt"
 printf '%s\n' "Application commit: $(git rev-parse HEAD)" "Version: $version" > "$bundle/SOURCE.txt"
 [[ $(git rev-parse HEAD) == "$commit" && -z $(git status --porcelain) ]]

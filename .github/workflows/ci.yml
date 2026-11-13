@@ -32,8 +32,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: |
-            build/pocketbook/host-beta4/downloads
-            build/pocketbook/arm-beta4/downloads
+            build/dependency-cache
             build/release-source-cache
           key: pocketbook-sources-${{ runner.os }}-${{ hashFiles('dependencies/manifest.json', 'dependencies/release-sources.json', 'platforms/pocketbook/release-sources.json') }}
       - name: Build and test PocketBook
@@ -67,7 +66,7 @@ jobs:
             build/pocketbook-build.log
             build/pocketbook/host-captures/*.png
             build/pocketbook/arm-captures/*.png
-            build/pocketbook/host-beta4/Testing/Temporary/LastTest.log
+            build/pocketbook/host-beta8/Testing/Temporary/LastTest.log
           retention-days: 1
   release-draft:
     if: startsWith(github.ref, 'refs/tags/')

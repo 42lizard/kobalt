@@ -162,10 +162,17 @@ QColor noteColor(const QWidget *widget)
 
 QColor labelInk(const QWidget *widget, QPalette::ColorRole role)
 {
-    // In light a disabled label keeps plain ink under its opacity, because a
-    // lighter grey is dithered on e-ink. Style sheets give disabled buttons
-    // the disabled ink, and whether that reaches the palette depends on when
-    // Qt polishes the widget, so light does not read it. Dark uses the palette.
+    // Reader-owned controls invert selected cells and apply disabled opacity
+    // themselves. Qt 6.8 can replace their WindowText during QSS polishing.
+    // Unmanaged controls keep their explicit palette contract.
+    if (role == QPalette::WindowText)
+        for (auto *ancestor = widget; ancestor; ancestor = ancestor->parentWidget()) {
+            const auto theme = ancestor->property("reader_dark");
+            if (theme.isValid()) {
+                const auto &colors = themeColors(theme.toBool());
+                return !widget->isEnabled() && theme.toBool() ? colors.disabledInk : colors.ink;
+            }
+        }
     if (widget->isEnabled() || darkTheme(widget))
         return widget->palette().color(role);
     return themeColors(false).ink;

@@ -1,5 +1,6 @@
 #include "loading.h"
 #include "ui/style/metrics.h"
+#include "ui/style/theme.h"
 
 #include <QHideEvent>
 #include <QPainter>
@@ -96,7 +97,8 @@ void LoadingIndicator::paintEvent(QPaintEvent *)
     }
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, style == Style::Dots);
-    const auto ink = palette().color(QPalette::WindowText);
+    const auto ink =
+            darkTheme(this) ? themeColors(true).ink : palette().color(QPalette::WindowText);
     const qreal stroke = metrics::control::border;
     painter.setPen(QPen(ink, stroke));
     const QSize natural = sizeHint();

@@ -238,7 +238,8 @@ Reader::Reader(std::unique_ptr<kobalt::ReadingBook> openedBook,
     dictionary = services.dictionary();
     if (services.downloadableDictionaries)
         dictionary = std::make_unique<kobalt::DictionaryManager>(
-                book->paths().directory + "/dictionaries", std::move(dictionary));
+                book->paths().directory + "/dictionaries", std::move(dictionary), nullptr, nullptr,
+                services.networkAccess ? services.networkAccess() : nullptr);
     if (!book->dictionaryChoice().isEmpty()) {
         QString error;
         dictionary->select(book->identity(), book->dictionaryChoice(), &error);

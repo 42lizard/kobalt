@@ -56,7 +56,7 @@
     {
       "name": "pocketbook-host",
       "inherits": "linux",
-      "binaryDir": "${sourceDir}/../../build/pocketbook/host-beta4",
+      "binaryDir": "${sourceDir}/../../build/pocketbook/host-beta8",
       "cacheVariables": {
         "KOBALT_POCKETBOOK": "ON"
       }
@@ -64,7 +64,7 @@
     {
       "name": "pocketbook",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/../../build/pocketbook/arm-beta4",
+      "binaryDir": "${sourceDir}/../../build/pocketbook/arm-beta8",
       "toolchainFile": "${sourceDir}/../pocketbook/toolchain.cmake",
       "cacheVariables": {
         "KOBALT_POCKETBOOK": "ON",

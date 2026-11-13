@@ -74,14 +74,19 @@ struct DictionaryManager::Data
     int percent = -1;
     DownloadDictionary entry;
     bool stopped = false;
+    bool connecting = false;
+    quint64 generation = 0;
+    std::unique_ptr<NetworkAccess> access;
 };
 
 DictionaryManager::DictionaryManager(QString directory, std::unique_ptr<DictionaryService> fallback,
-                                     QObject *parent, QNetworkAccessManager *network)
+                                     QObject *parent, QNetworkAccessManager *network,
+                                     std::unique_ptr<NetworkAccess> access)
     : QObject(parent), data(std::make_unique<Data>())
 {
     data->root = std::move(directory);
     data->fallback = std::move(fallback);
+    data->access = std::move(access);
     if (network)
         data->requests = network;
 }
@@ -97,6 +102,8 @@ DictionaryManager::~DictionaryManager()
         data->job->wait();
         delete data->job;
     }
+    if (data->access)
+        data->access->stop();
 }
 
 QVector<DownloadDictionary> DictionaryManager::catalog()
@@ -229,7 +236,7 @@ DictionaryResult DictionaryManager::lookup(const QString &book, const QString &w
 
 bool DictionaryManager::busy() const
 {
-    return data->reply || data->job;
+    return data->connecting || data->reply || data->job;
 }
 
 void DictionaryManager::setLanguage(const QString &language)
@@ -296,6 +303,16 @@ QString DictionaryManager::selectedDictionary(const QString &book) const
 void DictionaryManager::cancel()
 {
     data->stopped = true;
+    ++data->generation;
+    if (data->access && !data->job)
+        data->access->stop();
+    if (data->connecting) {
+        data->connecting = false;
+        data->download.remove();
+        data->message = "Download cancelled.";
+        emit changed();
+        return;
+    }
     if (data->reply)
         data->reply->abort();
     if (data->job)
@@ -338,6 +355,8 @@ void DictionaryManager::download(const QString &id)
         if (url.scheme() != "https" || redirects > 5) {
             data->message = "Unsafe download redirect.";
             data->download.remove();
+            if (data->access)
+                data->access->stop();
             emit changed();
             return;
         }
@@ -408,6 +427,8 @@ void DictionaryManager::download(const QString &id)
                                                           : "Dictionary checksum or size differs.";
                 data->download.close();
                 data->download.remove();
+                if (data->access)
+                    data->access->stop();
                 emit changed();
                 return;
             }
@@ -422,6 +443,8 @@ void DictionaryManager::download(const QString &id)
             connect(job, &QThread::finished, this, [this, job] {
                 data->message = job->ok ? "Dictionary installed." : job->error;
                 data->job = nullptr;
+                if (data->access)
+                    data->access->stop();
                 data->download.remove();
                 job->deleteLater();
                 emit changed();
@@ -431,7 +454,35 @@ void DictionaryManager::download(const QString &id)
         });
         emit changed();
     };
-    request(QUrl(entry.url), 0, request);
+    if (!data->access) {
+        request(QUrl(entry.url), 0, request);
+        return;
+    }
+    data->connecting = true;
+    data->message = "Connecting to Wi-Fi";
+    const auto generation = ++data->generation;
+    // Defer even synchronous completion, so stop() never destroys a callback
+    // while it is running and the busy state is visible before HTTP starts.
+    const QPointer<DictionaryManager> guard(this);
+    data->access->start([this, guard, generation, request, url = QUrl(entry.url)](QString error) {
+        if (!guard)
+            return;
+        QTimer::singleShot(0, this, [this, generation, request, url, error] {
+            if (generation != data->generation || !data->connecting)
+                return;
+            data->connecting = false;
+            if (!error.isEmpty()) {
+                data->access->stop();
+                data->download.remove();
+                data->message = error;
+                emit changed();
+                return;
+            }
+            data->message = "Downloading " + data->entry.name;
+            request(url, 0, request);
+        });
+    });
+    emit changed();
 }
 
 bool DictionaryManager::remove(const QString &id, QString *error)

@@ -20,6 +20,17 @@ add_library(Qt6::Test SHARED IMPORTED GLOBAL)
 set_target_properties(Qt6::Test PROPERTIES IMPORTED_LOCATION "/usr/lib/arm-linux-gnueabi/libQt6Test.so.6"
     INTERFACE_INCLUDE_DIRECTORIES "/usr/include/arm-linux-gnueabi/qt6/QtTest"
     INTERFACE_COMPILE_DEFINITIONS QT_TESTLIB_LIB INTERFACE_LINK_LIBRARIES Qt6::Core)
+# Qt 6.8 exports its private target with Gui rather than a GuiPrivate package.
+# The matching private headers come from the prepared SDK, not application sources.
+add_library(Qt6::GuiPrivate INTERFACE IMPORTED GLOBAL)
+set(qt_private_includes)
+foreach(module Core Gui)
+    list(APPEND qt_private_includes
+        "/usr/include/arm-linux-gnueabi/qt6/Qt${module}/6.8.2"
+        "/usr/include/arm-linux-gnueabi/qt6/Qt${module}/6.8.2/Qt${module}")
+endforeach()
+set_target_properties(Qt6::GuiPrivate PROPERTIES INTERFACE_LINK_LIBRARIES Qt6::Gui
+    INTERFACE_INCLUDE_DIRECTORIES "${qt_private_includes}")
 function(qt_add_resources target name)
     cmake_parse_arguments(ARG "" "PREFIX;BASE" "FILES" ${ARGN})
     set(xml "<RCC><qresource prefix=\"${ARG_PREFIX}\">")

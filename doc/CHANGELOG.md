@@ -1,5 +1,9 @@
 # PocketBook changelog
 
+## v1.0-beta.8pb
+
+Rebased the PocketBook port onto upstream beta.8, retaining the PocketBook library, dictionaries and firmware integration. Includes KOSync, text presets, Zen mode, vocabulary review, richer search, an image viewer and annotation exports. Physical-device validation remains pending.
+
 ## v1.0-beta.4pb
 
 - Rebased on upstream v1.0-beta.4 with persistent highlights, cross-page selection, saved annotation lists and updated annotation controls.
@@ -11,6 +15,8 @@
 - Updated standalone Docker/CMake builds and PocketBook-only GitHub release drafts.
 
 ## Unreleased
+
+- PocketBook: dictionary downloads now wake sleeping Wi-Fi and keep it awake during transfers. Connection attempts can be cancelled and time out without freezing the reader.
 
 - PocketBook: added Kobalt's dictionary catalogue, downloads and removal, offline
   word lookup, and dictionary choices saved per book.

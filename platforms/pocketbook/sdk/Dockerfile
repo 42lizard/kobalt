@@ -3,7 +3,7 @@ FROM ghcr.io/fstanis/pocketbook-sdk-qt6-builder@sha256:1878e90fd4c9b8e736cd49b61
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl zip jq pkg-config ninja-build patch qemu-user 7zip \
-    libpng-dev:armel qt6-base-dev qt6-sensors-dev libqt6sql6-sqlite libpng-dev \
+    libpng-dev:armel qt6-base-dev qt6-base-private-dev qt6-base-private-dev:armel qt6-sensors-dev libqt6sql6-sqlite libpng-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Pin both the CMake helpers and their SDK header/library inputs.

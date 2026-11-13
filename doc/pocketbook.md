@@ -34,11 +34,15 @@ Launching Kobalt directly opens its own shared library. Add local folders or ind
 
 ## Reading and saved data
 
-The port uses upstream beta.4's shared reader, including annotations, bookmarks, typography, navigation, dictionaries and reading statistics. The shared SQLite profile migrates older saved data while retaining migration backups; see [Storage compatibility](storage.md). Keep `system/kobalt/config/` when updating. Logs remain in `system/kobalt/app.log` and `system/kobalt/diagnostics/`.
+The port uses upstream beta.8's shared reader, including annotations, bookmarks, typography, navigation, dictionaries and reading statistics. The shared SQLite profile migrates older saved data while retaining migration backups; see [Storage compatibility](storage.md). Keep `system/kobalt/config/` when updating. Logs remain in `system/kobalt/app.log` and `system/kobalt/diagnostics/`.
 
 Use **Settings → Dictionaries** to download Kobalt dictionaries over system Wi-Fi. Downloads are checksum-verified and installed dictionaries work offline. Hold a word to look it up; the selected dictionary is saved per book. Dictionary files and attribution remain under `system/kobalt/config/dictionaries/`. Native PocketBook dictionaries are separate.
 
-Native progress/annotation interoperability, Readest synchronization, frontlight control and automatic sensor rotation remain unavailable. Physical-device acceptance of beta.4pb, touch, downloads and e-paper refresh is pending.
+Get wakes the Wi-Fi radio when needed and waits for the firmware connection and a default route before downloading. Connection attempts time out after 60 seconds; Stop remains available while connecting. Kobalt refreshes the Wi-Fi idle timer every 30 seconds during the download and prevents standby through installation. Success, failure, cancellation and closing the reader release this protection. Reading and offline dictionary lookup do not enable Wi-Fi. The app does not turn off a system connection afterward.
+
+The firmware has no cancellation API for a pending connection callback. Stop cancels Kobalt's wait and download; a later attempt reuses any outstanding firmware connection. If the firmware never returns and Wi-Fi remains unavailable, enable Wi-Fi in system settings or restart Kobalt.
+
+KOSync uses the shared reader and the PocketBook Wi-Fi connection controller. Cancelling or finishing a sync releases the network power hold and keeps the system connection available. Sleep/wake synchronization and automatic Wi-Fi shutdown are not enabled on PocketBook. Native progress/annotation interoperability, frontlight control and automatic sensor rotation remain unavailable. Physical-device acceptance of beta.8pb, touch, downloads and e-paper refresh is pending.
 
 To uninstall, remove the two launchers and `system/kobalt/{bin,assets,notices}`. Keep `config` to retain saved data. Remove only `kobalt.app` from the EPUB handler list; do not restore an old association backup over later changes.
 
@@ -46,4 +50,6 @@ To uninstall, remove the two launchers and `system/kobalt/{bin,assets,notices}`.
 
 `--test` runs the upstream native regression suite, PocketBook host integration and offline ARM reading/dictionary/library workflows against the actual firmware libraries under QEMU. SQLite migration and annotation database checks also run on ARM using the firmware SQLite plugin. Screenshots cover light/dark mode at 300/212 PPI. Firmware ABI checks verify direct libraries, strong imports, ARM softfp, loader and absence of build rpaths. Host checks and firmware emulation do not establish physical-device behavior.
 
-GitHub Actions builds PocketBook only. Branch builds retain one-day downloadable artifacts. Tags ending in `pb`, including `v1.0-beta.4pb`, create a draft release with the ZIP, corresponding application/dependency sources, metadata and SHA-256 checksums. No Kobo or Android release is built. Published releases cannot be overwritten by this workflow.
+Network regression checks cover sleeping Wi-Fi, delayed or absent firmware callbacks, route readiness, cancellation, connection failures, timeouts and blocked firmware calls on host and ARM. These use a controlled firmware adapter; verify waking from idle and completing a dictionary download on a physical PocketBook separately.
+
+GitHub Actions builds PocketBook only. Branch builds retain one-day downloadable artifacts. Tags ending in `pb`, including `v1.0-beta.8pb`, create a draft release with the ZIP, corresponding application/dependency sources, metadata and SHA-256 checksums. No Kobo or Android release is built. Published releases cannot be overwritten by this workflow.

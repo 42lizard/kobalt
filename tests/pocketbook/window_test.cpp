@@ -1,12 +1,13 @@
 #include "assets/assets.h"
 #include "assets/bundled_fonts.h"
 #include "dictionaries/manager.h"
-#include "interfaces/reader/settings/settings_panel.h"
-#include "interfaces/reader/ui/controls/paged_text.h"
-#include "interfaces/reader/ui/style/fonts.h"
-#include "interfaces/reader/ui/style/scale.h"
-#include "interfaces/reader/views/reading_page.h"
+#include "app/reader/settings/settings_panel.h"
+#include "ui/controls/paged_text.h"
+#include "ui/style/fonts.h"
+#include "ui/style/scale.h"
+#include "app/reader/views/reading_page.h"
 #include "platforms/pocketbook/application.h"
+#include "platforms/pocketbook/device.h"
 #include "platforms/pocketbook/window.h"
 #include "reading/reading_density.h"
 #include "storage/reader_storage.h"
@@ -28,19 +29,32 @@
 
 using namespace kobalt;
 
-class PocketBookTest : public QObject {
+class PocketBookTest : public QObject
+{
     Q_OBJECT
 private slots:
-    void libraryReturnsAfterReading_data() {
+
+    void libraryReturnsAfterReading_data()
+    {
         QTest::addColumn<bool>("home");
-        QTest::newRow("reader-return") << false;
-        QTest::newRow("home-close") << true;
+        QTest::addColumn<bool>("remapped");
+        QTest::newRow("reader-return") << false << false;
+        QTest::newRow("home-close") << true << false;
+        QTest::newRow("remapped-buttons") << false << true;
     }
-    void libraryReturnsAfterReading() {
+
+    void libraryReturnsAfterReading()
+    {
         QFETCH(bool, home);
+        QFETCH(bool, remapped);
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
-        storage::Paths paths{profile.path()};
+        storage::Paths paths{ profile.path() };
+        if (remapped)
+            QVERIFY(storage::writeJson(
+                    paths.preferences(),
+                    { { "button_actions",
+                        QJsonObject{ { "page_upper", "next" }, { "page_lower", "previous" } } } }));
         QVERIFY(storage::prepareProfile(paths));
         const QString book = QStringLiteral(KOBALT_FIXTURE);
         {
@@ -51,7 +65,13 @@ private slots:
         AssetBundle assets(QStringLiteral(KOBALT_ASSETS), QStringLiteral(KOBALT_VERSION));
         QVERIFY(ui::initializeInterfaceFonts(assets));
         FontCopies copies;
-        pocketbook::Window window(paths, engineFontInputs(assets, {}, {}, {}), placeholderFontFamily(assets, copies));
+        qint64 inputClock = 0;
+        pocketbook::Window window(paths, engineFontInputs(assets, {}, {}),
+                                  placeholderFontFamily(assets, copies), [&] {
+                                      auto services = pocketbook::readerServices();
+                                      services.inputMilliseconds = [&] { return inputClock; };
+                                      return services;
+                                  });
         const auto cleanup = qScopeGuard([&window] {
             window.close();
             QElapsedTimer timer;
@@ -61,7 +81,7 @@ private slots:
         });
         window.resize(1404, 1872);
         window.show();
-        auto *start = window.findChild<android::StartScreen *>();
+        auto *start = window.findChild<standalone::StartScreen *>();
         QVERIFY(start);
         QVERIFY(start->libraryShown());
         QSignalSpy opened(&window, &pocketbook::Window::bookOpened);
@@ -76,15 +96,18 @@ private slots:
         QVERIFY(back);
         ReaderWindow *reader = nullptr;
         for (auto *widget : QApplication::allWidgets())
-            if (auto *candidate = dynamic_cast<ReaderWindow *>(widget); candidate && candidate->isVisible())
+            if (auto *candidate = dynamic_cast<ReaderWindow *>(widget);
+                candidate && candidate->isVisible())
                 reader = candidate;
         QVERIFY(reader);
         auto *page = dynamic_cast<ReadingPage *>(reader->findChild<QWidget *>("rrPage"));
         QVERIFY(page);
         for (int turn = 0; turn < 5; ++turn) {
             const auto previous = page->image;
-            QTest::keyClick(&window, Qt::Key_PageDown);
-            QTRY_VERIFY_WITH_TIMEOUT(reader->readyForPresentation() && page->image != previous, 10000);
+            inputClock += 250;
+            QTest::keyClick(&window, remapped ? Qt::Key_PageUp : Qt::Key_PageDown);
+            QTRY_VERIFY_WITH_TIMEOUT(reader->readyForPresentation() && page->image != previous,
+                                     10000);
         }
         if (home)
             QTest::keyClick(&window, Qt::Key_Home);
@@ -100,15 +123,17 @@ private slots:
         const auto expected = library::savedProgress(state.object);
         auto progressSaved = [&] {
             library::Index index;
-            return index.loadDatabase(profile.path()) && index.books.contains(book) &&
-                   index.books.value(book).percent == expected.percent &&
-                   index.books.value(book).finished == expected.finished;
+            return index.loadDatabase(profile.path()) && index.books.contains(book)
+                    && index.books.value(book).percent == expected.percent
+                    && index.books.value(book).finished == expected.finished;
         };
         QTRY_VERIFY(progressSaved());
         QVERIFY(QFileInfo::exists(book));
         window.close();
     }
-    void downloadedDictionariesSurviveReopening_data() {
+
+    void downloadedDictionariesSurviveReopening_data()
+    {
         QTest::addColumn<bool>("dark");
         QTest::addColumn<int>("ppi");
         QTest::newRow("light-300") << false << 300;
@@ -117,14 +142,15 @@ private slots:
         QTest::newRow("dark-212") << true << 212;
     }
 
-    void downloadedDictionariesSurviveReopening() {
+    void downloadedDictionariesSurviveReopening()
+    {
         QFETCH(bool, dark);
         QFETCH(int, ppi);
         QVERIFY2(QSslSocket::supportsSsl(), "Dictionary downloads require a working TLS backend");
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
-        storage::Paths paths{profile.path()};
-        QVERIFY(storage::writeJson(paths.preferences(), {{"dark_mode", dark}}));
+        storage::Paths paths{ profile.path() };
+        QVERIFY(storage::writeJson(paths.preferences(), { { "dark_mode", dark } }));
         QFile archive(qEnvironmentVariable("KOBALT_DICTIONARY_FIXTURE"));
         QVERIFY(archive.open(QIODevice::ReadOnly));
         const auto contents = archive.readAll();
@@ -135,9 +161,9 @@ private slots:
             entry.size = contents.size();
             entry.sha256 = QCryptographicHash::hash(contents, QCryptographicHash::Sha256);
             QString error;
-            QVERIFY2(
-                DictionaryManager::installArchive(profile.path() + "/dictionaries", entry, archive.fileName(), &error),
-                qPrintable(error));
+            QVERIFY2(DictionaryManager::installArchive(profile.path() + "/dictionaries", entry,
+                                                       archive.fileName(), &error),
+                     qPrintable(error));
         }
         AssetBundle assets(QStringLiteral(KOBALT_ASSETS), QStringLiteral(KOBALT_VERSION));
         QVERIFY(assets.available());
@@ -146,7 +172,7 @@ private slots:
             QVERIFY(QFontDatabase::addApplicationFont(font) >= 0);
         }
         FontCopies copies;
-        const auto fonts = engineFontInputs(assets, {}, {}, {});
+        const auto fonts = engineFontInputs(assets, {}, {});
         const auto placeholder = placeholderFontFamily(assets, copies);
         const auto capture = qEnvironmentVariable("KOBALT_TEST_CAPTURE");
         for (int pass = 0; pass < 2; ++pass) {
@@ -168,7 +194,8 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 30000);
             ReaderWindow *reader = nullptr;
             for (auto *widget : QApplication::allWidgets()) {
-                if (auto *candidate = dynamic_cast<ReaderWindow *>(widget); candidate && candidate->isVisible()) {
+                if (auto *candidate = dynamic_cast<ReaderWindow *>(widget);
+                    candidate && candidate->isVisible()) {
                     reader = candidate;
                 }
             }
@@ -187,7 +214,8 @@ private slots:
                     QTest::qWait(50);
                     const auto current = window.grab().toImage();
                     if (current == previous) {
-                        return current.save(capture + ".dictionary-" + QTest::currentDataTag() + "-" + scene + ".png");
+                        return current.save(capture + ".dictionary-" + QTest::currentDataTag() + "-"
+                                            + scene + ".png");
                     }
                     previous = current;
                 }
@@ -199,7 +227,8 @@ private slots:
                 QVERIFY(settings);
                 QTRY_VERIFY(settings->isVisible());
                 settings->click();
-                auto *panel = dynamic_cast<reader::SettingsPanel *>(reader->findChild<QWidget *>("rrGeneralSettings"));
+                auto *panel = dynamic_cast<reader::SettingsPanel *>(
+                        reader->findChild<QWidget *>("rrGeneralSettings"));
                 QVERIFY(panel);
                 QTRY_VERIFY(panel->isVisible());
                 QVERIFY(save("settings"));
@@ -210,9 +239,10 @@ private slots:
                 QTRY_VERIFY(panel->dictionaries->isVisible());
                 auto rowsFit = [&] {
                     auto *row = panel->dictionaries->findChild<QWidget *>("rrDictionaryRow0");
-                    auto *action = row ? row->findChild<QPushButton *>("rrDictionaryAction0") : nullptr;
-                    return row && action && row->width() >= panel->dictionaries->width() - 2 &&
-                           row->rect().contains(action->geometry());
+                    auto *action =
+                            row ? row->findChild<QPushButton *>("rrDictionaryAction0") : nullptr;
+                    return row && action && row->width() >= panel->dictionaries->width() - 2
+                            && row->rect().contains(action->geometry());
                 };
                 QTRY_VERIFY(rowsFit());
                 bool installed = false;
@@ -265,9 +295,22 @@ private slots:
             QVERIFY(lookup);
             QTRY_VERIFY_WITH_TIMEOUT(lookup->isVisible(), 10000);
             auto *selector = lookup->findChild<QPushButton *>("rrDictionarySelect");
-            auto *definition = dynamic_cast<ui::PagedText *>(lookup->findChild<QWidget *>("rrDefinition"));
+            auto *definition =
+                    dynamic_cast<ui::PagedText *>(lookup->findChild<QWidget *>("rrDefinition"));
             QVERIFY(selector && definition);
-            QCOMPARE(selector->text(), pass == 0 ? QString("English monolingual") : QString("English to French"));
+            // The current UI uses an icon for the selector. Verify the checked
+            // dictionary in its visible choice list, including after reopening.
+            const auto selectedDictionary = [&] {
+                for (auto *choice : lookup->findChildren<QPushButton *>())
+                    if (choice->objectName().startsWith("rrDictionaryChoice") && choice->isVisible()
+                        && choice->isChecked())
+                        return choice->toolTip();
+                return QString();
+            };
+            selector->click();
+            QTRY_COMPARE(selectedDictionary(),
+                         pass == 0 ? QString("English monolingual") : QString("English to French"));
+            selector->click();
             if (pass == 0) {
                 QVERIFY(definition->pages() > 1);
                 QVERIFY(save("definition"));
@@ -275,9 +318,12 @@ private slots:
                 auto *translation = lookup->findChild<QPushButton *>("rrDictionaryChoice1");
                 QVERIFY(translation);
                 QTRY_VERIFY(translation->isVisible());
+                QCOMPARE(translation->toolTip(), QString("English to French"));
                 translation->click();
-                QTRY_COMPARE(selector->text(), QString("English to French"));
-                QCOMPARE(definition->pages(), 1);
+                QTRY_COMPARE(definition->pages(), 1);
+                selector->click();
+                QTRY_COMPARE(selectedDictionary(), QString("English to French"));
+                selector->click();
             } else {
                 QCOMPARE(definition->pages(), 1);
                 QVERIFY(save("reopened"));
@@ -291,11 +337,15 @@ private slots:
         }
     }
 
-    void platformUpdatesReachReceiver() {
-        class UpdateReceiver : public QObject {
+    void platformUpdatesReachReceiver()
+    {
+        class UpdateReceiver : public QObject
+        {
         public:
             int updates = 0;
-            bool event(QEvent *event) override {
+
+            bool event(QEvent *event) override
+            {
                 if (event->type() == QEvent::UpdateLater) {
                     ++updates;
                     return true;
@@ -303,6 +353,7 @@ private slots:
                 return QObject::event(event);
             }
         } receiver;
+
         // The firmware QPA posts plain UpdateLater events, without a QWidget region.
         QCoreApplication::postEvent(&receiver, new QEvent(QEvent::UpdateLater));
         QCoreApplication::postEvent(&receiver, new QEvent(QEvent::UpdateLater));
@@ -310,7 +361,8 @@ private slots:
         QCOMPARE(receiver.updates, 2);
     }
 
-    void pageSurvivesCloseAndReopen() {
+    void pageSurvivesCloseAndReopen()
+    {
         QTemporaryDir profile;
         QVERIFY(profile.isValid());
         AssetBundle assets(QStringLiteral(KOBALT_ASSETS), QStringLiteral(KOBALT_VERSION));
@@ -320,13 +372,14 @@ private slots:
             QVERIFY(QFontDatabase::addApplicationFont(font) >= 0);
         }
         FontCopies copies;
-        const auto fonts = engineFontInputs(assets, {}, {}, {});
+        const auto fonts = engineFontInputs(assets, {}, {});
         const auto placeholder = placeholderFontFamily(assets, copies);
         const auto book = profile.path() + QStringLiteral("/Bären and Lúthien.epub");
-        QVERIFY(QFile::copy(qEnvironmentVariable("KOBALT_TEST_BOOK", QStringLiteral(KOBALT_FIXTURE)), book));
+        QVERIFY(QFile::copy(
+                qEnvironmentVariable("KOBALT_TEST_BOOK", QStringLiteral(KOBALT_FIXTURE)), book));
         QImage first, second;
         for (int pass = 0; pass < 2; ++pass) {
-            pocketbook::Window window(storage::Paths{profile.path()}, fonts, placeholder);
+            pocketbook::Window window(storage::Paths{ profile.path() }, fonts, placeholder);
             window.resize(1404, 1872);
             window.show();
             QSignalSpy opened(&window, &pocketbook::Window::bookOpened);
@@ -343,9 +396,7 @@ private slots:
             }
             QVERIFY(reader);
             QTRY_VERIFY_WITH_TIMEOUT(reader->readyForPresentation(), 30000);
-            auto page = [&] {
-                return window.grab().toImage().copy(120, 250, 1160, 1150);
-            };
+            auto page = [&] { return window.grab().toImage().copy(120, 250, 1160, 1150); };
             if (pass == 0) {
                 first = page();
                 const auto capture = qEnvironmentVariable("KOBALT_TEST_CAPTURE");
@@ -383,7 +434,7 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(window.idle(), 10000);
             QTRY_VERIFY_WITH_TIMEOUT(!window.isVisible(), 1000);
         }
-        pocketbook::Window invalid(storage::Paths{profile.path()}, fonts, placeholder);
+        pocketbook::Window invalid(storage::Paths{ profile.path() }, fonts, placeholder);
         invalid.resize(1404, 1735);
         invalid.show();
         QSignalSpy failed(&invalid, &pocketbook::Window::bookFailed);
@@ -401,14 +452,15 @@ private slots:
         QTRY_VERIFY(!invalid.isVisible());
     }
 };
-int main(int argc, char **argv) {
+
+int main(int argc, char **argv)
+{
     pocketbook::Application app(argc, argv);
     app.setStyle("Fusion");
     app.setQuitOnLastWindowClosed(false);
     PocketBookTest test;
-    QTimer::singleShot(0, &app, [&] {
-        app.exit(QTest::qExec(&test, argc, argv));
-    });
+    QTimer::singleShot(0, &app, [&] { app.exit(QTest::qExec(&test, argc, argv)); });
     return app.exec();
 }
+
 #include "window_test.moc"

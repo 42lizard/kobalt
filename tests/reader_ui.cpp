@@ -2578,8 +2578,34 @@ private slots:
                     inkAfter += image.pixelColor(x, y) != paper;
             }
         QVERIFY(inkAfter > 20);
+        // Qt 6.8 must keep the indicator and toolbar icons visible too, rather
+        // than painting their foreground with the dark paper color.
+        const auto visibleInk = [&](QWidget *widget) {
+            const auto capture = widget->grab().toImage();
+            const auto area = capture.rect().adjusted(capture.width() / 4, capture.height() / 4,
+                                                      -capture.width() / 4, -capture.height() / 4);
+            int count = 0;
+            for (int y = area.top(); y <= area.bottom(); ++y)
+                for (int x = area.left(); x <= area.right(); ++x)
+                    count += capture.pixelColor(x, y) != paper;
+            return count;
+        };
+        QTRY_VERIFY(visibleInk(progress) > 20);
+        for (const auto *name :
+             { "librarySearch", "libraryViewHome", "libraryViewList", "libraryViewGrid" }) {
+            auto *button = view.findChild<QPushButton *>(name);
+            QVERIFY(button && button->isVisible());
+            QTRY_VERIFY(visibleInk(button) > 20);
+        }
         view.setScanning(false, 99);
         QVERIFY(!progress->isVisible());
+        // The caption remains legible when scanning ends and its state changes.
+        const auto settled = sort->grab().toImage();
+        int settledInk = 0;
+        for (int y = ui::px(8); y < settled.height() - ui::px(8); ++y)
+            for (int x = ui::px(8); x < settled.width() - ui::px(8); ++x)
+                settledInk += settled.pixelColor(x, y) != paper;
+        QVERIFY(settledInk > 20);
         const auto directory = qEnvironmentVariable("KOBALT_CAPTURE_MODALS");
         if (!directory.isEmpty()) {
             view.setScanning(true, 99);

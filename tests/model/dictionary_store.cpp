@@ -405,12 +405,89 @@ protected:
     }
 };
 
-// Checks dictionary downloads, archive limits, source names, installation, lookup and removal, with controlled replies.
+struct ConnectionState
+{
+    NetworkAccess::Ready ready;
+    bool active = false;
+    int starts = 0;
+};
+
+class SleepingNetwork final : public NetworkAccess
+{
+    ConnectionState &state;
+
+public:
+    explicit SleepingNetwork(ConnectionState &state) : state(state) { }
+
+    ~SleepingNetwork() override { stop(); }
+
+    void start(Ready ready) override
+    {
+        state.active = true;
+        ++state.starts;
+        state.ready = std::move(ready);
+    }
+
+    void stop() override { state.active = false; }
+};
+
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     QTemporaryDir temp;
     require(temp.isValid(), "temporary directory");
+    {
+        ConnectionState connection;
+        DownloadNetwork network;
+        DictionaryManager manager(temp.path() + "/sleeping-network", std::make_unique<Empty>(),
+                                  nullptr, &network, std::make_unique<SleepingNetwork>(connection));
+        manager.download(DictionaryManager::catalog().first().id);
+        require(network.requests == 0,
+                "sleeping Wi-Fi must wake before the dictionary HTTP request");
+        require(manager.busy() && connection.active && connection.starts == 1,
+                "connecting keeps download busy and holds the network lease");
+        connection.ready({});
+        QCoreApplication::processEvents();
+        require(network.requests == 1 && manager.busy() && connection.active,
+                "ready Wi-Fi starts HTTP while retaining the network lease");
+        manager.cancel();
+        require(!manager.busy() && !connection.active, "cancellation releases the network lease");
+        manager.download(DictionaryManager::catalog().first().id);
+        const auto late = connection.ready;
+        manager.cancel();
+        manager.download(DictionaryManager::catalog().first().id);
+        late({});
+        QCoreApplication::processEvents();
+        require(manager.busy() && network.requests == 1,
+                "late completion cannot start a cancelled download or its successor");
+        connection.ready("Wi-Fi fixture failure");
+        QCoreApplication::processEvents();
+        require(!manager.busy() && !connection.active && network.requests == 1
+                        && manager.status() == "Wi-Fi fixture failure",
+                "connection failure starts no HTTP and releases the lease");
+        require(QDir(temp.path() + "/sleeping-network")
+                        .entryList(QDir::Files | QDir::Hidden)
+                        .isEmpty(),
+                "connection cancellation and failure remove download files");
+        manager.download(DictionaryManager::catalog().first().id);
+        connection.ready({});
+        QCoreApplication::processEvents();
+        network.reply->complete(503);
+        require(!manager.busy() && !connection.active, "HTTP error releases the network lease");
+        NetworkAccess::Ready afterDestruction;
+        {
+            DictionaryManager temporary(temp.path() + "/destroyed-network",
+                                        std::make_unique<Empty>(), nullptr, &network,
+                                        std::make_unique<SleepingNetwork>(connection));
+            temporary.download(DictionaryManager::catalog().first().id);
+            afterDestruction = connection.ready;
+        }
+        require(!connection.active, "destroying a connecting manager releases power protection");
+        afterDestruction({});
+        QCoreApplication::processEvents();
+        require(network.requests == 2,
+                "late completion after reader destruction starts no request");
+    }
     {
         const auto entries = DictionaryManager::catalog();
         require(!entries.isEmpty(), "download catalog has a test entry");

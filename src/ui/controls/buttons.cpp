@@ -720,8 +720,11 @@ QFont CaptionDropdown::labelFont()
 void CaptionDropdown::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
-    const auto paper = palette().color(QPalette::Window),
-               ink = palette().color(QPalette::WindowText);
+    // Disabled scan and Home captions still convey information. Qt 6.8 can
+    // replace their disabled text palette with black even in the dark theme.
+    const auto paper = palette().color(QPalette::Window);
+    const auto ink =
+            darkTheme(this) ? themeColors(true).ink : palette().color(QPalette::WindowText);
     painter.fillRect(rect(), isDown() ? palette().color(QPalette::Midlight) : paper);
     const int inset = metrics::chrome::inset;
     const int left = busy && progressWidth ? inset + progressWidth + px(24) : inset;

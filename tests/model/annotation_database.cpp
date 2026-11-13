@@ -372,10 +372,13 @@ void versionsAndCorruption()
             "Interrupted initialization prevented migration retry");
     QTemporaryDir crashed;
     legacyCurrent(crashed.path());
-    require(QProcess::execute(QCoreApplication::applicationFilePath(),
-                              { "--interrupted-bootstrap", crashed.path() })
-                    == 0,
-            "Cannot simulate interrupted initialization process");
+    const auto emulator = qEnvironmentVariable("KOBALT_TEST_EMULATOR");
+    const QStringList bootstrap{ "--interrupted-bootstrap", crashed.path() };
+    const auto status = emulator.isEmpty()
+            ? QProcess::execute(QCoreApplication::applicationFilePath(), bootstrap)
+            : QProcess::execute(emulator,
+                                QStringList{ QCoreApplication::arguments().first() } + bootstrap);
+    require(status == 0, "Cannot simulate interrupted initialization process");
     require(QFile::exists(crashed.path() + "/.kobalt-db-init.lock"),
             "Crash fixture did not retain its lock");
     HighlightStore afterCrash(crashed.path(), identity, fingerprint, "Book");
@@ -1132,7 +1135,12 @@ void crashRecovery(const QString &program)
     for (const bool previousBuild : { false, true }) {
         QTemporaryDir root;
         QProcess child;
-        child.start(program, { "--crash-after-save", root.path() });
+        const auto emulator = qEnvironmentVariable("KOBALT_TEST_EMULATOR");
+        const QStringList arguments{ "--crash-after-save", root.path() };
+        child.start(emulator.isEmpty() ? program : emulator,
+                    emulator.isEmpty()
+                            ? arguments
+                            : QStringList{ QCoreApplication::arguments().first() } + arguments);
         require(child.waitForFinished(30000) && child.exitStatus() == QProcess::NormalExit
                         && child.exitCode() == 0,
                 "Crash fixture process failed");

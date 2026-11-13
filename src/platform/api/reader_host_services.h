@@ -9,6 +9,7 @@
 #include "sync_network.h"
 #include "light_controls.h"
 #include "safe_area.h"
+#include "network_access.h"
 #include "window_presentation.h"
 #include <QFont>
 #include <QJsonObject>
@@ -43,7 +44,7 @@ struct WifiStatus
 // across sleep and capability changes. Factories return independently owned
 // non-null controllers; they never return a borrowed native handle. Every
 // callback except annotationExporter, automaticBookOpening, setAutomaticBookOpening,
-// observeBattery, observeBluetooth, observeWifi, remoteKeyActivity and syncNetwork is required,
+// observeBattery, observeBluetooth, observeWifi, remoteKeyActivity, syncNetwork and networkAccess is required,
 // including unsupported hosts.
 // A notice in the reader's usual notice card. `name` is the card's object
 // name; its message and button add `Message` and `Confirm`.
@@ -91,6 +92,9 @@ struct ReaderHostServices
     bool readerStandbySupported = false;
     bool systemRotation = false;
     bool downloadableDictionaries = true;
+    // Optional on hosts whose OS already manages connectivity. Owned by the
+    // dictionary manager; requested only for explicit online actions.
+    std::function<std::unique_ptr<NetworkAccess>()> networkAccess;
     // Optional host-resolved high-resolution cover. The reader decodes it on
     // its worker and falls back to the publication cover if it is unusable.
     QString coverImagePath;
